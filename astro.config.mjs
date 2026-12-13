@@ -1,12 +1,25 @@
 import { defineConfig } from 'astro/config';
-import tailwind from '@astrojs/tailwind';
 import react from '@astrojs/react';
 import node from '@astrojs/node';
 import sitemap from '@astrojs/sitemap';
 
+// Tailwind v3 via PostCSS. This reproduces what the retired @astrojs/tailwind integration did:
+// inject the base/components/utilities layers into every page (public site and admin alike).
+const tailwindStyles = {
+  name: 'tailwind-styles',
+  hooks: {
+    'astro:config:setup': ({ injectScript }) => {
+      injectScript('page-ssr', "import '/src/styles/tailwind.css';");
+    },
+  },
+};
+
 export default defineConfig({
   site: 'https://eddigitalagency.it',
   output: 'server',
+  // Keep whitespace between inline elements exactly as authored (Astro 7's compression removes the
+  // space in e.g. `</a> <span>·</span> <a>`, which shifts the legal-page footer links).
+  compressHTML: false,
   adapter: node({ mode: 'standalone' }),
   i18n: {
     defaultLocale: 'it',
@@ -14,7 +27,7 @@ export default defineConfig({
     routing: { prefixDefaultLocale: false },
   },
   integrations: [
-    tailwind(),
+    tailwindStyles,
     react(),
     sitemap({
       i18n: {
