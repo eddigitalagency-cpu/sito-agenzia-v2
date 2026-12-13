@@ -48,8 +48,13 @@ export function passwordPolicyError(password: string): string | null {
   return null;
 }
 
-/** Constant-time check of the owner password (env ADMIN_PASSWORD). */
+/**
+ * Constant-time check of the owner password. Preferred: ADMIN_PASSWORD_HASH (scrypt hash made with
+ * scripts/hash-password.mjs, so the plain password is not kept anywhere). Fallback: ADMIN_PASSWORD.
+ */
 export function verifyOwnerPassword(candidate: string): boolean {
+  const hash = process.env.ADMIN_PASSWORD_HASH ?? '';
+  if (hash) return verifyPassword(candidate, hash);
   const stored = process.env.ADMIN_PASSWORD ?? '';
   if (!stored) return false;
   // Compare fixed-length digests so neither content nor length leaks through timing.

@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import { getPool, initDB } from '../../../lib/db';
+import { field, safeUrl, clampInt, slugify, lines } from '../../../lib/validate';
 import { countries, getCountryByCode } from '../../../data/countries';
 import { geocodeAddress } from '../../../lib/geocode';
 // Auth + "sedi" permission already enforced by src/middleware.ts
@@ -30,15 +31,15 @@ let errorMsg = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
 
-  const countryCode = String(form.get('country_code') ?? '').trim().toUpperCase();
-  const region       = String(form.get('region')   ?? '').trim();
-  const province     = String(form.get('province') ?? '').trim();
-  const city         = String(form.get('city')     ?? '').trim();
-  const street       = String(form.get('street')   ?? '').trim();
+  const countryCode = field(form.get('country_code'), 300).toUpperCase();
+  const region       = field(form.get('region'), 300);
+  const province     = field(form.get('province'), 300);
+  const city         = field(form.get('city'), 300);
+  const street       = field(form.get('street'), 300);
   const published    = form.get('published') === 'on';
-  const order        = parseInt(String(form.get('display_order') ?? '0')) || 0;
+  const order        = clampInt(form.get('display_order'), -1000, 1000, 0);
 
-  if (!countryCode) {
+  if (!/^[A-Z]{2}$/.test(countryCode)) {
     errorMsg = 'Seleziona un paese.';
   } else {
     try {

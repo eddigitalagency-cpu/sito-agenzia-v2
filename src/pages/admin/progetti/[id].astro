@@ -2,6 +2,7 @@
 export const prerender = false;
 import { jsonForScript } from '../../../lib/jsonForScript';
 import { getPool, initDB } from '../../../lib/db';
+import { field, safeUrl, clampInt, slugify, lines } from '../../../lib/validate';
 // Auth + "progetti" permission already enforced by src/middleware.ts
 
 await initDB();
@@ -38,54 +39,53 @@ let errorMsg = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
 
-  const title    = String(form.get('title') ?? '').trim();
-  const rawSlug  = String(form.get('slug')  ?? '').trim();
-  const slug     = rawSlug.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-  const year     = String(form.get('year')  ?? '').trim();
+  const title    = field(form.get('title'), 300);
+  const slug        = slugify(form.get('slug'));
+  const year     = field(form.get('year'), 300);
 
   // Multi-service
-  const svcCount = Math.min(parseInt(String(form.get('svc_count') ?? '1')) || 1, 6);
+  const svcCount = clampInt(form.get('svc_count'), 1, 6, 1);
   const services: string[] = [];
   const serviceSlugs: string[] = [];
   for (let i = 0; i < svcCount; i++) {
-    const s = String(form.get(`svc_slug_${i}`) ?? '').trim();
-    const n = String(form.get(`svc_name_${i}`) ?? '').trim();
+    const s = slugify(form.get(`svc_slug_${i}`), 60);
+    const n = field(form.get(`svc_name_${i}`), 80);
     if (s || n) { serviceSlugs.push(s); services.push(n); }
   }
   const service     = services[0]     ?? '';
   const serviceSlug = serviceSlugs[0] ?? '';
-  const tagline     = String(form.get('tagline')     ?? '').trim();
-  const description = String(form.get('description') ?? '').trim();
-  const whatRaw     = String(form.get('what')        ?? '');
-  const what        = whatRaw.split('\n').map(s => s.trim()).filter(Boolean);
-  const coverImg    = String(form.get('cover_img')   ?? '').trim();
+  const tagline     = field(form.get('tagline'), 300);
+  const description = field(form.get('description'), 5000);
+  const whatRaw     = form.get('what');
+  const what        = lines(whatRaw, 12, 200);
+  const coverImg    = safeUrl(form.get('cover_img'));
   const published   = form.get('published') === 'on';
-  const order       = parseInt(String(form.get('display_order') ?? '0')) || 0;
+  const order       = clampInt(form.get('display_order'), -1000, 1000, 0);
 
   const results: { value: string; label: string }[] = [];
   for (let i = 0; i < 3; i++) {
-    const v = String(form.get(`res_${i}_val`) ?? '').trim();
-    const l = String(form.get(`res_${i}_lbl`) ?? '').trim();
+    const v = field(form.get(`res_${i}_val`), 40);
+    const l = field(form.get(`res_${i}_lbl`), 80);
     if (v || l) results.push({ value: v, label: l });
   }
 
   // Translations — stored as NULL when left blank so the site falls back to Italian
-  const taglineEn     = String(form.get('tagline_en')     ?? '').trim() || null;
-  const taglineDe     = String(form.get('tagline_de')     ?? '').trim() || null;
-  const descriptionEn = String(form.get('description_en') ?? '').trim() || null;
-  const descriptionDe = String(form.get('description_de') ?? '').trim() || null;
-  const whatEnRaw = String(form.get('what_en') ?? '');
-  const whatDeRaw = String(form.get('what_de') ?? '');
-  const whatEn = whatEnRaw.trim() ? whatEnRaw.split('\n').map(s => s.trim()).filter(Boolean) : null;
-  const whatDe = whatDeRaw.trim() ? whatDeRaw.split('\n').map(s => s.trim()).filter(Boolean) : null;
+  const taglineEn     = field(form.get('tagline_en'), 300) || null;
+  const taglineDe     = field(form.get('tagline_de'), 300) || null;
+  const descriptionEn = field(form.get('description_en'), 5000) || null;
+  const descriptionDe = field(form.get('description_de'), 5000) || null;
+  const whatEnRaw = String(form.get('what_en') ?? '').slice(0, 5000);
+  const whatDeRaw = String(form.get('what_de') ?? '').slice(0, 5000);
+  const whatEn = whatEnRaw.trim() ? lines(whatEnRaw, 12, 200) : null;
+  const whatDe = whatDeRaw.trim() ? lines(whatDeRaw, 12, 200) : null;
   const resultsEn: { value: string; label: string }[] = [];
   const resultsDe: { value: string; label: string }[] = [];
   for (let i = 0; i < 3; i++) {
-    const vEn = String(form.get(`res_${i}_val_en`) ?? '').trim();
-    const lEn = String(form.get(`res_${i}_lbl_en`) ?? '').trim();
+    const vEn = field(form.get(`res_${i}_val_en`), 40);
+    const lEn = field(form.get(`res_${i}_lbl_en`), 80);
     if (vEn || lEn) resultsEn.push({ value: vEn || results[i]?.value || '', label: lEn });
-    const vDe = String(form.get(`res_${i}_val_de`) ?? '').trim();
-    const lDe = String(form.get(`res_${i}_lbl_de`) ?? '').trim();
+    const vDe = field(form.get(`res_${i}_val_de`), 40);
+    const lDe = field(form.get(`res_${i}_lbl_de`), 80);
     if (vDe || lDe) resultsDe.push({ value: vDe || results[i]?.value || '', label: lDe });
   }
 

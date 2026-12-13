@@ -4,6 +4,8 @@ import type { APIRoute } from 'astro';
 import { initDB, getPool } from '../../../lib/db';
 import { createSession, verifyPassword, verifyOwnerPassword } from '../../../lib/adminAuth';
 import { rateLimit, isLimited, getCount, resetLimit } from '../../../lib/rateLimit';
+import { verifyTotp } from '../../../lib/totp';
+import { recordLoginFailure, recordLoginSuccess } from '../../../lib/securityAlert';
 
 // Brute-force protection. The client IP can be spoofed through X-Forwarded-For, so besides
 // the per-IP limit there is a per-account limit and a global failure counter. The global one
@@ -48,6 +50,8 @@ const handle = async ({ request, cookies, clientAddress }: Parameters<APIRoute>[
   try { data = await request.formData(); } catch { return redirect('/admin/login?err=1'); }
   const email = String(data.get('email') ?? '').trim().toLowerCase().slice(0, 150);
   const pwd   = String(data.get('password') ?? '').slice(0, 256);
+  const code  = String(data.get('totp') ?? '').replace(/\s/g, '').slice(0, 6);
+  const rawIp = clientAddress ?? 'unknown';
 
   const emailKey = `login:email:${email}`;
   if (email && isLimited(emailKey, MAX_PER_EMAIL)) return redirect('/admin/login?err=2');
@@ -59,7 +63,9 @@ const handle = async ({ request, cookies, clientAddress }: Parameters<APIRoute>[
   if (verifyOwnerPassword(pwd)) {
     // Owner password always wins, no matter what ended up in the email field
     // (e.g. browser autofill) — this must never lock the owner out.
-    token = await createSession(null, true);
+    // Second factor: when ADMIN_TOTP_SECRET is set, the 6-digit code is required as well.
+    const totpSecret = process.env.ADMIN_TOTP_SECRET ?? '';
+    if (!totpSecret || verifyTotp(totpSecret, code)) token = await createSession(null, true);
   } else if (email) {
     // Collaborator login — email + password against admin_users.
     const res = await getPool().query<{ id: number; password_hash: string; active: boolean }>(
@@ -72,6 +78,7 @@ const handle = async ({ request, cookies, clientAddress }: Parameters<APIRoute>[
   }
 
   if (token) {
+    recordLoginSuccess(rawIp, email);
     resetLimit(ip);
     if (email) resetLimit(emailKey);
     cookies.set('ed-admin', token, {
@@ -84,6 +91,7 @@ const handle = async ({ request, cookies, clientAddress }: Parameters<APIRoute>[
     return redirect('/admin');
   }
 
+  recordLoginFailure(rawIp, email);
   rateLimit(ip, MAX_PER_IP, WINDOW);
   rateLimit('login:global', MAX_GLOBAL, WINDOW);
   if (email) rateLimit(emailKey, MAX_PER_EMAIL, WINDOW);

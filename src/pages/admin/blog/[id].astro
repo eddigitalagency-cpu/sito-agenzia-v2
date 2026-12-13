@@ -2,6 +2,7 @@
 export const prerender = false;
 import { jsonForScript } from '../../../lib/jsonForScript';
 import { getPool, initDB } from '../../../lib/db';
+import { field, safeUrl, clampInt, slugify, lines } from '../../../lib/validate';
 // Auth + "blog" permission already enforced by src/middleware.ts
 
 await initDB();
@@ -35,30 +36,29 @@ let errorMsg = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
 
-  const title    = String(form.get('title')    ?? '').trim();
-  const rawSlug  = String(form.get('slug')     ?? '').trim();
-  const slug     = rawSlug.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-  const excerpt  = String(form.get('excerpt')  ?? '').trim();
-  const content  = String(form.get('content')  ?? '').trim();
-  const category = String(form.get('category') ?? '').trim();
-  const coverImg = String(form.get('cover_img')  ?? '').trim();
-  const author   = String(form.get('author')   ?? 'ED Digital Agency').trim() || 'ED Digital Agency';
-  const readTime = parseInt(String(form.get('read_time') ?? '5')) || 5;
-  const keywords      = String(form.get('keywords')    ?? '').trim();
+  const title    = field(form.get('title'), 300);
+  const slug        = slugify(form.get('slug'));
+  const excerpt  = field(form.get('excerpt'), 300);
+  const content  = field(form.get('content'), 200000);
+  const category = field(form.get('category'), 300);
+  const coverImg = safeUrl(form.get('cover_img'));
+  const author   = field(form.get('author'), 100) || 'ED Digital Agency';
+  const readTime = clampInt(form.get('read_time'), 1, 120, 5);
+  const keywords      = field(form.get('keywords'), 300);
   const published     = form.get('published')  === 'on';
-  const scheduledRaw  = String(form.get('scheduled_at') ?? '').trim();
-  const scheduledAt   = scheduledRaw ? new Date(scheduledRaw) : null;
-  const order         = parseInt(String(form.get('display_order') ?? '0')) || 0;
+  const scheduledRaw  = field(form.get('scheduled_at'), 300);
+  const scheduledAt   = scheduledRaw && !Number.isNaN(new Date(scheduledRaw).getTime()) ? new Date(scheduledRaw) : null;
+  const order         = clampInt(form.get('display_order'), -1000, 1000, 0);
 
   // Translations — stored as NULL when left blank so the site falls back to Italian
-  const titleEn    = String(form.get('title_en')    ?? '').trim() || null;
-  const titleDe    = String(form.get('title_de')    ?? '').trim() || null;
-  const excerptEn  = String(form.get('excerpt_en')  ?? '').trim() || null;
-  const excerptDe  = String(form.get('excerpt_de')  ?? '').trim() || null;
-  const contentEn  = String(form.get('content_en')  ?? '').trim() || null;
-  const contentDe  = String(form.get('content_de')  ?? '').trim() || null;
-  const keywordsEn = String(form.get('keywords_en') ?? '').trim() || null;
-  const keywordsDe = String(form.get('keywords_de') ?? '').trim() || null;
+  const titleEn    = field(form.get('title_en'), 300) || null;
+  const titleDe    = field(form.get('title_de'), 300) || null;
+  const excerptEn  = field(form.get('excerpt_en'), 300) || null;
+  const excerptDe  = field(form.get('excerpt_de'), 300) || null;
+  const contentEn  = field(form.get('content_en'), 200000) || null;
+  const contentDe  = field(form.get('content_de'), 200000) || null;
+  const keywordsEn = field(form.get('keywords_en'), 300) || null;
+  const keywordsDe = field(form.get('keywords_de'), 300) || null;
 
   if (!title || !slug) {
     errorMsg = 'Titolo e slug sono obbligatori.';

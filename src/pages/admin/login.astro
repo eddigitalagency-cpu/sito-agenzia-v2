@@ -43,7 +43,9 @@ const err = Astro.url.searchParams.get('err'); // '1' = wrong credentials, '2' =
       <label for="email">Email <span style="text-transform:none;opacity:.6">(vuoto se sei il titolare)</span></label>
       <input id="email" name="email" type="email" placeholder="collaboratore@eddigitalagency.it" style="margin-bottom:16px" />
       <label for="pwd">Password</label>
-      <input id="pwd" name="password" type="password" placeholder="••••••••" autofocus required />
+      <input id="pwd" name="password" type="password" placeholder="••••••••" autocomplete="current-password" autofocus required />
+      <label for="totp" style="margin-top:16px">Codice 2FA <span style="text-transform:none;opacity:.6">(solo se attivato)</span></label>
+      <input id="totp" name="totp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" placeholder="123456" />
       <button type="submit">Accedi →</button>
     </form>
   </div>

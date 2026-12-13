@@ -1,0 +1,44 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+/** Verifica a due fattori TOTP (RFC 6238: SHA-1, 30 secondi, 6 cifre) — compatibile con Google Authenticator, 1Password, Authy. */
+
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+export function base32Decode(input: string): Buffer {
+  const clean = input.toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = '';
+  for (const c of clean) bits += B32.indexOf(c).toString(2).padStart(5, '0');
+  const bytes: number[] = [];
+  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+  return Buffer.from(bytes);
+}
+
+export function base32Encode(buf: Buffer): string {
+  let bits = '';
+  for (const b of buf) bits += b.toString(2).padStart(8, '0');
+  let out = '';
+  for (let i = 0; i < bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5).padEnd(5, '0'), 2)];
+  return out;
+}
+
+export function totpAt(secret: Buffer, timeMs: number): string {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(timeMs / 1000 / 30)));
+  const h = createHmac('sha1', secret).update(counter).digest();
+  const off = h[h.length - 1] & 0x0f;
+  const code = (h.readUInt32BE(off) & 0x7fffffff) % 1_000_000;
+  return String(code).padStart(6, '0');
+}
+
+/** true se `code` è il codice corrente (o quello adiacente, per piccoli scarti di orologio). */
+export function verifyTotp(base32Secret: string, code: string, now = Date.now()): boolean {
+  const secret = base32Decode(base32Secret);
+  if (!secret.length || !/^\d{6}$/.test(code)) return false;
+  let ok = false;
+  for (const drift of [-30_000, 0, 30_000]) {
+    const a = Buffer.from(totpAt(secret, now + drift));
+    const b = Buffer.from(code);
+    if (a.length === b.length && timingSafeEqual(a, b)) ok = true; // niente uscita anticipata: tempo costante
+  }
+  return ok;
+}

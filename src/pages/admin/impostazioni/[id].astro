@@ -26,16 +26,16 @@ let errorMsg = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
 
-  const email    = String(form.get('email') ?? '').trim().toLowerCase();
-  const name     = String(form.get('name')  ?? '').trim();
-  const password = String(form.get('password') ?? '');
+  const email    = String(form.get('email') ?? '').trim().toLowerCase().slice(0, 150);
+  const name     = String(form.get('name')  ?? '').trim().slice(0, 100);
+  const password = String(form.get('password') ?? '').slice(0, 256);
   const active   = form.get('active') === 'on';
   const permissions = PERMISSIONS
     .map(p => p.key)
     .filter(key => form.get(`perm_${key}`) === 'on');
 
-  if (!email) {
-    errorMsg = "L'email è obbligatoria.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errorMsg = "Inserisci un'email valida.";
   } else if (isNew && !password) {
     errorMsg = 'La password è obbligatoria per un nuovo collaboratore.';
   } else if (password && passwordPolicyError(password)) {

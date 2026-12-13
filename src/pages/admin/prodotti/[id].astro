@@ -2,6 +2,7 @@
 export const prerender = false;
 import { jsonForScript } from '../../../lib/jsonForScript';
 import { getPool, initDB } from '../../../lib/db';
+import { field, safeUrl, clampInt, slugify, lines } from '../../../lib/validate';
 // Auth + "prodotti" permission already enforced by src/middleware.ts
 
 await initDB();
@@ -30,19 +31,18 @@ let errorMsg = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
 
-  const name        = String(form.get('name') ?? '').trim();
-  const rawSlug     = String(form.get('slug') ?? '').trim();
-  const slug        = rawSlug.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-  const category    = String(form.get('category') ?? '').trim();
-  const tagline     = String(form.get('tagline') ?? '').trim();
-  const description = String(form.get('description') ?? '').trim();
-  const featuresRaw = String(form.get('features') ?? '');
-  const features    = featuresRaw.split('\n').map(s => s.trim()).filter(Boolean);
-  const priceNote   = String(form.get('price_note') ?? '').trim();
-  const externalUrl = String(form.get('external_url') ?? '').trim();
-  const coverImg    = String(form.get('cover_img') ?? '').trim();
+  const name        = field(form.get('name'), 300);
+  const slug        = slugify(form.get('slug'));
+  const category    = field(form.get('category'), 300);
+  const tagline     = field(form.get('tagline'), 300);
+  const description = field(form.get('description'), 5000);
+  const featuresRaw = form.get('features');
+  const features    = lines(featuresRaw, 12, 200);
+  const priceNote   = field(form.get('price_note'), 300);
+  const externalUrl = safeUrl(form.get('external_url'));
+  const coverImg    = safeUrl(form.get('cover_img'));
   const published   = form.get('published') === 'on';
-  const order       = parseInt(String(form.get('display_order') ?? '0')) || 0;
+  const order       = clampInt(form.get('display_order'), -1000, 1000, 0);
 
   if (!name || !slug) {
     errorMsg = 'Nome e slug sono obbligatori.';

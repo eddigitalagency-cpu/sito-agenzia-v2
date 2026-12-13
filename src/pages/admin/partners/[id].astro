@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import { getPool, initDB } from '../../../lib/db';
+import { field, safeUrl, clampInt, slugify, lines } from '../../../lib/validate';
 // Auth + "partners" permission already enforced by src/middleware.ts
 
 await initDB();
@@ -29,10 +30,10 @@ let errorMsg = '';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
 
-  const name     = String(form.get('name')     ?? '').trim();
-  const logoUrl  = String(form.get('logo_url') ?? '').trim();
-  const width    = parseInt(String(form.get('width') ?? '100')) || 100;
-  const order    = parseInt(String(form.get('display_order') ?? '0')) || 0;
+  const name     = field(form.get('name'), 300);
+  const logoUrl  = safeUrl(form.get('logo_url'));
+  const width    = clampInt(form.get('width'), 20, 600, 100);
+  const order    = clampInt(form.get('display_order'), -1000, 1000, 0);
   const published = form.get('published') === 'on';
 
   if (!name || !logoUrl) {
