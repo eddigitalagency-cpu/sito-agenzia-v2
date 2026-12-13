@@ -4,7 +4,7 @@ import type { APIRoute } from 'astro';
 import { initDB, getPool } from '../../../lib/db';
 import { createSession, verifyPassword, verifyOwnerPassword } from '../../../lib/adminAuth';
 import { rateLimit, isLimited, getCount, resetLimit } from '../../../lib/rateLimit';
-import { verifyTotp } from '../../../lib/totp';
+import { verifyTotpOnce } from '../../../lib/totp';
 import { recordLoginFailure, recordLoginSuccess } from '../../../lib/securityAlert';
 
 // Brute-force protection. The client IP can be spoofed through X-Forwarded-For, so besides
@@ -14,6 +14,7 @@ import { recordLoginFailure, recordLoginSuccess } from '../../../lib/securityAle
 const WINDOW = 15 * 60 * 1000;
 const MAX_PER_IP = 10;
 const MAX_PER_EMAIL = 10;
+const MAX_TOTP_FAILS = 5;
 const SLOW_GLOBAL = 60;
 const MAX_GLOBAL = 600;
 
@@ -64,8 +65,16 @@ const handle = async ({ request, cookies, clientAddress }: Parameters<APIRoute>[
     // Owner password always wins, no matter what ended up in the email field
     // (e.g. browser autofill) — this must never lock the owner out.
     // Second factor: when ADMIN_TOTP_SECRET is set, the 6-digit code is required as well.
+    // Wrong codes are only ever tried by someone who already knows the password, so they get their
+    // own limit (not tied to the IP, which can be spoofed): after MAX_TOTP_FAILS the owner login is
+    // paused for the window. Each code also works only once (no replay of an intercepted code).
     const totpSecret = process.env.ADMIN_TOTP_SECRET ?? '';
-    if (!totpSecret || verifyTotp(totpSecret, code)) token = await createSession(null, true);
+    if (!totpSecret) {
+      token = await createSession(null, true);
+    } else if (!isLimited('totp:owner', MAX_TOTP_FAILS)) {
+      if (verifyTotpOnce(totpSecret, code)) { token = await createSession(null, true); resetLimit('totp:owner'); }
+      else rateLimit('totp:owner', MAX_TOTP_FAILS, WINDOW);
+    }
   } else if (email) {
     // Collaborator login — email + password against admin_users.
     const res = await getPool().query<{ id: number; password_hash: string; active: boolean }>(

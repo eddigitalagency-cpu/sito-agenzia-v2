@@ -30,6 +30,28 @@ export function totpAt(secret: Buffer, timeMs: number): string {
   return String(code).padStart(6, '0');
 }
 
+let lastAcceptedStep = 0;
+
+/**
+ * Come verifyTotp, ma ogni codice vale UNA sola volta: un codice già accettato (o più vecchio di uno
+ * già accettato) viene rifiutato, quindi non si può riusare se qualcuno lo intercetta. In memoria:
+ * si azzera al riavvio, ma serve solo a coprire i 30–60 secondi di validità di un codice.
+ */
+export function verifyTotpOnce(base32Secret: string, code: string, now = Date.now()): boolean {
+  const secret = base32Decode(base32Secret);
+  if (!secret.length || !/^\d{6}$/.test(code)) return false;
+  let matched = 0;
+  for (const drift of [-1, 0, 1]) {
+    const step = Math.floor(now / 30_000) + drift;
+    const a = Buffer.from(totpAt(secret, step * 30_000));
+    const b = Buffer.from(code);
+    if (a.length === b.length && timingSafeEqual(a, b)) matched = step; // niente uscita anticipata
+  }
+  if (!matched || matched <= lastAcceptedStep) return false;
+  lastAcceptedStep = matched;
+  return true;
+}
+
 /** true se `code` è il codice corrente (o quello adiacente, per piccoli scarti di orologio). */
 export function verifyTotp(base32Secret: string, code: string, now = Date.now()): boolean {
   const secret = base32Decode(base32Secret);
