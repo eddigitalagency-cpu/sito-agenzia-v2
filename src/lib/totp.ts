@@ -30,7 +30,7 @@ export function totpAt(secret: Buffer, timeMs: number): string {
   return String(code).padStart(6, '0');
 }
 
-let lastAcceptedStep = 0;
+const usedSteps = new Set<number>(); // passi già consumati (un codice vale una sola volta)
 
 /**
  * Come verifyTotp, ma ogni codice vale UNA sola volta: un codice già accettato (o più vecchio di uno
@@ -47,8 +47,9 @@ export function verifyTotpOnce(base32Secret: string, code: string, now = Date.no
     const b = Buffer.from(code);
     if (a.length === b.length && timingSafeEqual(a, b)) matched = step; // niente uscita anticipata
   }
-  if (!matched || matched <= lastAcceptedStep) return false;
-  lastAcceptedStep = matched;
+  if (!matched || usedSteps.has(matched)) return false;
+  usedSteps.add(matched);
+  for (const st of usedSteps) if (st < matched - 4) usedSteps.delete(st);
   return true;
 }
 
