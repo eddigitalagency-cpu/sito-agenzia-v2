@@ -40,6 +40,7 @@ export default defineConfig({
         const strip = (u) => (u.replace(/\/+$/, '') === 'https://eddigitalagency.it' ? u : u.replace(/\/+$/, ''));
         item.url = strip(item.url);
         if (item.links) item.links = item.links.map((l) => ({ ...l, url: strip(l.url) }));
+        item.lastmod = new Date().toISOString(); // data dell'ultimo deploy
         return item;
       },
     }),
